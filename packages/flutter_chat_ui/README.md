@@ -28,6 +28,14 @@ dependencies:
 
 Then, import and use the `Chat` widget.
 
+### Text replies
+
+Own a `ReplyController` per conversation and pass it to `Chat(replyController: replies, ...)`. In your menu's Reply action, call `replies.start(message.id)` for a text message. In `onMessageSend`, read `replies.targetId` **before awaiting** and save it as the new message's `replyToMessageId`. Dispose the controller with the conversation.
+
+The composer keeps your toolbar and gestures. If the target disappears, the user can cancel the quote without losing their text. Pass a controller without a send callback for display only. The default text bubble shows the currently loaded original; custom bubbles can include `TextReplyPreview(targetId: id)`. No snapshot is stored or fetched. Set `ReplyController(unavailableText: ...)` to localize the fallback. See the Local example for a complete menu and custom bubble.
+
+For a custom bubble with a primary-colored background, pass `onPrimary: true` to the preview; leave it false for a transparent or received bubble. A fully custom composer owns its selection, submission checks and draft cleanup. The built-in composer checks the current local message list at dispatch; authorization and server-side changes are still the application's responsibility.
+
 ## 📚 Documentation & Examples
 
 For detailed usage, customization options, different message types, controllers, and more complex scenarios, please refer to the **full documentation**:

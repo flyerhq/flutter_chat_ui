@@ -30,6 +30,7 @@ class Local extends StatefulWidget {
 
 class LocalState extends State<Local> {
   final _chatController = InMemoryChatController();
+  final _replies = ReplyController();
   final _uuid = const Uuid();
 
   final _currentUser = const User(
@@ -48,6 +49,7 @@ class LocalState extends State<Local> {
 
   @override
   void dispose() {
+    _replies.dispose();
     _chatController.dispose();
     super.dispose();
   }
@@ -59,6 +61,7 @@ class LocalState extends State<Local> {
     return Scaffold(
       appBar: AppBar(title: const Text('Local')),
       body: Chat(
+        replyController: _replies,
         backgroundColor: Colors.transparent,
         builders: Builders(
           chatAnimatedListBuilder: (context, itemBuilder) {
@@ -154,7 +157,18 @@ class LocalState extends State<Local> {
                 index, {
                 required bool isSentByMe,
                 MessageGroupStatus? groupStatus,
-              }) => FlyerChatTextMessage(message: message, index: index),
+              }) => FlyerChatTextMessage(
+                message: message,
+                index: index,
+                topWidget: message.replyToMessageId == null
+                    ? null
+                    : TextReplyPreview(
+                        targetId: message.replyToMessageId!,
+                        onPrimary:
+                            isSentByMe &&
+                            message.metadata?['isOnlyEmoji'] != true,
+                      ),
+              ),
           fileMessageBuilder:
               (
                 context,
@@ -287,6 +301,12 @@ class LocalState extends State<Local> {
     );
 
     final items = [
+      if (message is TextMessage && message.deletedAt == null)
+        PullDownMenuItem(
+          title: 'Reply',
+          icon: CupertinoIcons.reply,
+          onTap: () => _replies.start(message.id),
+        ),
       if (message is TextMessage)
         PullDownMenuItem(
           title: 'Copy',
@@ -317,6 +337,7 @@ class LocalState extends State<Local> {
   }
 
   void _addItem(String? text) async {
+    final replyTo = text == null ? null : _replies.targetId;
     final randomUser = Random().nextInt(2) == 0 ? _currentUser : _recipient;
 
     final message = await createMessage(
@@ -347,7 +368,9 @@ class LocalState extends State<Local> {
           ),
         );
       }
-      await _chatController.insertMessage(message);
+      await _chatController.insertMessage(
+        replyTo == null ? message : message.copyWith(replyToMessageId: replyTo),
+      );
     }
   }
 

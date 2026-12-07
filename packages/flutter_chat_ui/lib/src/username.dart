@@ -14,8 +14,16 @@ class Username extends StatelessWidget {
   /// Optional text style for the username.
   final TextStyle? style;
 
+  /// Restricts a name to one line and omits the row until a name is available.
+  final bool compact;
+
   /// Creates a username widget.
-  const Username({super.key, required this.userId, this.style});
+  const Username({
+    super.key,
+    required this.userId,
+    this.style,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +58,13 @@ class Username extends StatelessWidget {
 
     final defaultStyle = theme.labelMedium.copyWith(color: theme.onSurface);
 
-    return Text(user?.name ?? '', style: style ?? defaultStyle);
+    final name = user?.name ?? '';
+    if (compact && name.isEmpty) return const SizedBox.shrink();
+    return Text(
+      name,
+      style: style ?? defaultStyle,
+      maxLines: compact ? 1 : null,
+      overflow: compact ? TextOverflow.ellipsis : null,
+    );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:provider/provider.dart';
 
 import '../simple_text_message.dart';
+import '../text_reply.dart';
 import 'chat_message.dart';
 
 /// Internal widget responsible for building and updating a single chat message item.
@@ -201,7 +202,18 @@ class _ChatMessageInternalState extends State<ChatMessageInternal> {
               isSentByMe: isSentByMe,
               groupStatus: groupStatus,
             ) ??
-            SimpleTextMessage(message: message, index: index);
+            SimpleTextMessage(
+              message: message,
+              index: index,
+              topWidget: message.replyToMessageId == null
+                  ? null
+                  : TextReplyPreview(
+                      targetId: message.replyToMessageId!,
+                      onPrimary:
+                          isSentByMe &&
+                          message.metadata?['isOnlyEmoji'] != true,
+                    ),
+            );
       case TextStreamMessage():
         return builders.textStreamMessageBuilder?.call(
               context,
