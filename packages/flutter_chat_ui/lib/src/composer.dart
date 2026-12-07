@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:provider/provider.dart';
 
+import 'text_reply.dart';
 import 'utils/composer_height_notifier.dart';
 import 'utils/typedefs.dart';
 
@@ -258,6 +259,17 @@ class _ComposerState extends State<Composer> {
         ? MediaQuery.of(context).padding.bottom
         : 0.0;
     final onAttachmentTap = context.read<OnAttachmentTapCallback?>();
+    final replies = context.watch<ReplyController?>();
+    // Read the cleared selection in the first frame of a new conversation,
+    // even when both conversations contain the same target ID.
+    if (replies != null) context.watch<ChatController>();
+    final targetId = replies?.targetId;
+    final missingTarget = context.select(
+      (ReplyIndex? index) => targetId != null && index?[targetId] == null,
+    );
+    final unavailable =
+        missingTarget ||
+        (replies != null && context.watch<OnMessageSendCallback?>() == null);
     final theme = context.select(
       (ChatTheme t) => (
         bodyMedium: t.typography.bodyMedium,
@@ -282,6 +294,18 @@ class _ComposerState extends State<Composer> {
       child: Column(
         children: [
           if (widget.topWidget != null) widget.topWidget!,
+          if (targetId != null)
+            Row(
+              children: [
+                Expanded(child: TextReplyPreview(targetId: targetId)),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).cancelButtonLabel,
+                  color: theme.onSurface,
+                  onPressed: replies!.cancel,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
           Padding(
             padding: widget.handleSafeArea == true
                 ? (widget.padding?.add(
@@ -354,7 +378,8 @@ class _ComposerState extends State<Composer> {
                           (hasText ||
                               widget.sendButtonVisibilityMode ==
                                   SendButtonVisibilityMode.always) &&
-                          !widget.sendButtonDisabled;
+                          !widget.sendButtonDisabled &&
+                          !unavailable;
 
                       return IconButton(
                         icon: widget.sendIcon!,
@@ -368,7 +393,8 @@ class _ComposerState extends State<Composer> {
                             (widget.sendButtonVisibilityMode ==
                                         SendButtonVisibilityMode.disabled &&
                                     !hasText) ||
-                                widget.sendButtonDisabled
+                                widget.sendButtonDisabled ||
+                                unavailable
                             ? null
                             : () => _handleSubmitted(_textController.text),
                       );
@@ -389,12 +415,20 @@ class _ComposerState extends State<Composer> {
       top: widget.top,
       bottom: widget.bottom,
       child: ClipRect(
-        child: shouldUseBackdropFilter
-            ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: sigmaX, sigmaY: sigmaY),
-                child: content,
-              )
-            : content,
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+            return false;
+          },
+          child: SizeChangedLayoutNotifier(
+            child: shouldUseBackdropFilter
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: sigmaX, sigmaY: sigmaY),
+                    child: content,
+                  )
+                : content,
+          ),
+        ),
       ),
     );
   }
@@ -420,7 +454,19 @@ class _ComposerState extends State<Composer> {
 
   void _handleSubmitted(String text) {
     if (widget.allowEmptyMessage == false && text.trim().isEmpty) return;
-    context.read<OnMessageSendCallback?>()?.call(text.trim());
+    final replies = context.read<ReplyController?>();
+    final id = replies?.targetId;
+    final send = context.read<OnMessageSendCallback?>();
+    if (replies != null && send == null) return;
+    // The controller's current list can be newer than its operation stream.
+    if (id != null &&
+        !context.read<ChatController>().messages.any(
+          (m) => m.id == id && m is TextMessage && m.deletedAt == null,
+        )) {
+      return;
+    }
+    send?.call(text.trim());
+    if (id != null && replies!.targetId == id) replies.cancel();
     if (widget.inputClearMode == InputClearMode.always) {
       _textController.clear();
     }

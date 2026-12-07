@@ -11,6 +11,7 @@ import 'package:scrollview_observer/scrollview_observer.dart';
 import '../empty_chat_list.dart';
 import '../load_more.dart';
 import '../scroll_to_bottom.dart';
+import '../text_reply.dart';
 import '../utils/composer_height_notifier.dart';
 import '../utils/load_more_notifier.dart';
 import '../utils/message_list_diff.dart';
@@ -205,6 +206,8 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
   late List<Message> _oldList;
   late ValueNotifier<bool> _oldListEmptyNotifier;
   late final StreamSubscription<ChatOperation> _operationsSubscription;
+  late final ComposerHeightNotifier _composerHeight;
+  late double _lastComposerHeight;
 
   // Queue of operations to be processed
   final List<ChatOperation> _operationsQueue = [];
@@ -234,6 +237,9 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
     super.initState();
     _chatController = context.read<ChatController>();
     _scrollController = widget.scrollController ?? ScrollController();
+    _composerHeight = context.read<ComposerHeightNotifier>()
+      ..addListener(_keepEndVisible);
+    _lastComposerHeight = _composerHeight.height;
     _observerController = SliverObserverController(
       controller: _scrollController,
     )..cacheJumpIndexOffset = false;
@@ -286,6 +292,29 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
     }
   }
 
+  // A taller composer grows the trailing sliver. Follow it only if the reader
+  // was already at the end before the new padding was laid out.
+  void _keepEndVisible() {
+    final previous = _lastComposerHeight;
+    _lastComposerHeight = _composerHeight.height;
+    if (previous == 0 ||
+        _lastComposerHeight <= previous ||
+        context.read<ReplyController?>() == null) {
+      return;
+    }
+    if (widget.reversed || !_hasLayout || !_isAtChatEndScrollPosition) return;
+    final offset = _scrollController.offset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _hasLayout &&
+          _scrollController.offset == offset &&
+          offset < _safeMaxScrollExtent &&
+          !_scrollController.position.isScrollingNotifier.value) {
+        _scrollController.jumpTo(_safeMaxScrollExtent);
+      }
+    });
+  }
+
   void onKeyboardHeightChanged(double height) {
     // Reversed lists handle keyboard automatically
     if (widget.reversed) {
@@ -299,17 +328,11 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
 
       if (widget.scrollToEndAnimationDuration == Duration.zero) {
         _scrollController.jumpTo(
-          min(
-            _scrollController.offset + height,
-            _safeMaxScrollExtent,
-          ),
+          min(_scrollController.offset + height, _safeMaxScrollExtent),
         );
       } else {
         await _scrollController.animateTo(
-          min(
-            _scrollController.offset + height,
-            _safeMaxScrollExtent,
-          ),
+          min(_scrollController.offset + height, _safeMaxScrollExtent),
           duration: widget.scrollToEndAnimationDuration,
           curve: Curves.linearToEaseOut,
         );
@@ -321,6 +344,7 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
 
   @override
   void dispose() {
+    _composerHeight.removeListener(_keepEndVisible);
     _oldListEmptyNotifier.dispose();
     _scrollToBottomShowTimer?.cancel();
     _scrollToBottomController.dispose();
@@ -585,8 +609,7 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
     }
 
     _scrollController.jumpTo(
-      _scrollAnimationController.value *
-          _safeMaxScrollExtent,
+      _scrollAnimationController.value * _safeMaxScrollExtent,
     );
   }
 
@@ -663,8 +686,9 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
       // See https://stackoverflow.com/a/77175903 for more details.
       if (!widget.reversed && _userHasScrolled) {
         final extent = _safeMaxScrollExtent;
-        _scrollAnimationController.value =
-            extent == 0 ? 0 : _scrollController.offset / extent;
+        _scrollAnimationController.value = extent == 0
+            ? 0
+            : _scrollController.offset / extent;
         await _scrollAnimationController.fling();
       } else {
         if (widget.scrollToEndAnimationDuration == Duration.zero) {
@@ -758,8 +782,9 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
         // N/A for reversed list above as position 0 is stable, while
         // maxScrollExtent is not.
         final extent = _safeMaxScrollExtent;
-        _scrollAnimationController.value =
-            extent == 0 ? 0 : _scrollController.offset / extent;
+        _scrollAnimationController.value = extent == 0
+            ? 0
+            : _scrollController.offset / extent;
         _scrollAnimationController.fling();
       }
 
@@ -1085,8 +1110,7 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
     // - For non-reversed lists, use the animation duration only if the list is not yet scrollable.
     //   If it's already scrollable, the item is added instantly (Duration.zero),
     //   and the _scrollToEnd logic handles the visual scroll to the new item.
-    if (animated &&
-        (widget.reversed || _safeMaxScrollExtent == 0)) {
+    if (animated && (widget.reversed || _safeMaxScrollExtent == 0)) {
       if (widget.insertAnimationDurationResolver != null) {
         duration =
             widget.insertAnimationDurationResolver!(data) ??
@@ -1133,8 +1157,7 @@ class _ChatAnimatedListState extends State<ChatAnimatedList>
     // - For non-reversed lists, use the animation duration only if the list is not yet scrollable.
     //   If it's already scrollable, the item is added instantly (Duration.zero),
     //   and the _scrollToEnd logic handles the visual scroll to the new item.
-    if (animated &&
-        (widget.reversed || _safeMaxScrollExtent == 0)) {
+    if (animated && (widget.reversed || _safeMaxScrollExtent == 0)) {
       if (widget.insertAnimationDurationResolver != null) {
         duration =
             widget.insertAnimationDurationResolver!(messagesToInsert.last) ??

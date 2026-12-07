@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'chat_animated_list/chat_animated_list.dart';
 import 'chat_message/chat_message_internal.dart';
 import 'composer.dart';
+import 'text_reply.dart';
 import 'utils/composer_height_notifier.dart';
 import 'utils/load_more_notifier.dart';
 import 'utils/typedefs.dart';
@@ -23,6 +24,10 @@ class Chat extends StatefulWidget {
 
   /// The controller managing the chat message state.
   final ChatController chatController;
+
+  /// Enables text reply previews and composer drafts for this conversation.
+  /// The caller owns the controller; no send callback is required for reading.
+  final ReplyController? replyController;
 
   /// Collection of custom builder functions for UI components.
   final Builders? builders;
@@ -75,6 +80,7 @@ class Chat extends StatefulWidget {
     required this.currentUserId,
     required this.resolveUser,
     required this.chatController,
+    this.replyController,
     this.builders,
     this.crossCache,
     this.userCache,
@@ -99,6 +105,7 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
   late final CrossCache _crossCache;
   late final UserCache _userCache;
   late DateFormat _timeFormat;
+  ReplyIndex? _replyIndex;
 
   @override
   void initState() {
@@ -106,6 +113,9 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _updateTheme();
     _updateBuilders();
+    if (widget.replyController != null) {
+      _replyIndex = ReplyIndex(widget.chatController);
+    }
     _crossCache = widget.crossCache ?? CrossCache();
     _userCache = widget.userCache ?? UserCache(maxSize: 100);
     _timeFormat = widget.timeFormat ?? DateFormat('HH:mm');
@@ -114,6 +124,20 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(covariant Chat oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.chatController != widget.chatController ||
+        (oldWidget.replyController == null) !=
+            (widget.replyController == null)) {
+      _replyIndex?.dispose();
+      _replyIndex = widget.replyController == null
+          ? null
+          : ReplyIndex(widget.chatController);
+      final replies = widget.replyController;
+      if (replies != null &&
+          oldWidget.chatController != widget.chatController &&
+          identical(oldWidget.replyController, replies)) {
+        clearReplyOnConversationChange(replies);
+      }
+    }
 
     if (oldWidget.theme != widget.theme) {
       _updateTheme();
@@ -126,6 +150,7 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _replyIndex?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     // Only try to dispose cross cache if it's not provided, since
     // users might want to keep downloading media even after the chat
@@ -143,6 +168,8 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
         Provider.value(value: widget.currentUserId),
         Provider.value(value: widget.resolveUser),
         Provider.value(value: widget.chatController),
+        ChangeNotifierProvider.value(value: widget.replyController),
+        ChangeNotifierProvider.value(value: _replyIndex),
         Provider.value(value: _theme),
         Provider.value(value: _builders),
         Provider.value(value: _crossCache),
@@ -166,8 +193,15 @@ class _ChatState extends State<Chat> with WidgetsBindingObserver {
         decoration: widget.decoration,
         child: Stack(
           children: [
-            _builders.chatAnimatedListBuilder?.call(context, _buildItem) ??
-                ChatAnimatedList(itemBuilder: _buildItem),
+            KeyedSubtree(
+              key: ObjectKey(widget.chatController),
+              child:
+                  _builders.chatAnimatedListBuilder?.call(
+                    context,
+                    _buildItem,
+                  ) ??
+                  ChatAnimatedList(itemBuilder: _buildItem),
+            ),
             _builders.composerBuilder?.call(context) ?? const Composer(),
           ],
         ),
