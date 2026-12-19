@@ -90,5 +90,33 @@ void main() {
       expect(bytes1, transparentImage);
       expect(bytes2, transparentImage);
     });
+
+    test('reads a local file path and caches it', () async {
+      final dir = await Directory.systemTemp.createTemp('cross_cache_local');
+      final file = File('${dir.path}/image.png');
+      await file.writeAsBytes(transparentImage);
+
+      expect(await crossCache.downloadAndSave(file.path), transparentImage);
+
+      // The second call must be served from the cache, not the deleted file.
+      await dir.delete(recursive: true);
+      expect(await crossCache.downloadAndSave(file.path), transparentImage);
+    });
+
+    test('decodes base64 when no file exists at that path', () async {
+      expect(
+        await crossCache.downloadAndSave('AQID'),
+        Uint8List.fromList([1, 2, 3]),
+      );
+    });
+
+    test('throws when the source is neither a readable path nor base64', () {
+      expect(
+        () => crossCache.downloadAndSave('not a path or base64!'),
+        throwsA(
+          predicate((Object e) => e.toString().contains('Invalid source')),
+        ),
+      );
+    });
   });
 }

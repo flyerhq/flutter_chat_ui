@@ -1,6 +1,5 @@
 import 'dart:convert' show base64Decode;
 
-import 'package:cross_file/cross_file.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart' show rootBundle, Uint8List;
 
@@ -8,6 +7,10 @@ import 'cache/cache.dart'
     if (dart.library.io) 'cache/io.dart'
     if (dart.library.js_interop) 'cache/html.dart'
     if (dart.library.html) 'cache/html.dart';
+import 'local_file/local_file.dart'
+    if (dart.library.io) 'local_file/io.dart'
+    if (dart.library.js_interop) 'local_file/html.dart'
+    if (dart.library.html) 'local_file/html.dart';
 
 /// A cross-platform caching utility for downloading and storing binary data (like images).
 ///
@@ -97,8 +100,7 @@ class CrossCache {
       return bytes;
     } else {
       try {
-        final xfile = XFile(source);
-        final bytes = await xfile.readAsBytes();
+        final bytes = await readLocalFile(source);
         await _cache.set(source, bytes);
         return bytes;
         // ignore: empty_catches
