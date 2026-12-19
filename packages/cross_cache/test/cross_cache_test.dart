@@ -93,6 +93,9 @@ void main() {
 
     test('reads a local file path and caches it', () async {
       final dir = await Directory.systemTemp.createTemp('cross_cache_local');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
       final file = File('${dir.path}/image.png');
       await file.writeAsBytes(transparentImage);
 
