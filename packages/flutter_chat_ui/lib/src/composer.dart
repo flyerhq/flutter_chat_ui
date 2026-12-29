@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'utils/composer_height_notifier.dart';
@@ -141,6 +141,9 @@ class Composer extends StatefulWidget {
 
   /// Controls how the Enter key behaves.
   ///
+  /// While an input method is composing text, the send shortcut is left to
+  /// the input method so it can confirm its candidate without sending.
+  ///
   /// When `true`: pressing Enter sends the message, and Shift+Enter inserts a newline.
   /// When `false`: pressing Shift+Enter sends the message, and Enter inserts a newline.
   /// Defaults to `false`.
@@ -220,7 +223,11 @@ class _ComposerState extends State<Composer> {
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.enter &&
         widget.sendOnEnter ^ HardwareKeyboard.instance.isShiftPressed) {
-      _handleSubmitted(_textController.text);
+      final value = _textController.value;
+      if (value.isComposingRangeValid && !value.composing.isCollapsed) {
+        return KeyEventResult.skipRemainingHandlers;
+      }
+      _handleSubmitted(value.text);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
